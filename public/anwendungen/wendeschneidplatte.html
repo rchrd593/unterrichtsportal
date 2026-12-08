@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhombische Wendeschneidplatte – parametrisch</title>
+<style>
+:root{color-scheme:dark;--bg:#111827;--panel:#1f2937;--line:#374151;--text:#f3f4f6;--muted:#9ca3af;--accent:#60a5fa}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:18px 22px 10px}h1{margin:0 0 4px;font-size:21px}header p{margin:0;color:var(--muted)}
+main{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;padding:12px 14px 18px;min-height:calc(100vh - 82px)}
+aside,.viewer{background:var(--panel);border:1px solid var(--line);border-radius:12px}aside{padding:16px;max-height:calc(100vh - 110px);overflow:auto}
+.group{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line)}.group:last-child{border:0;margin:0;padding:0}
+h2{font-size:14px;margin:0 0 10px;color:#d1d5db}
+label{display:flex;justify-content:space-between;gap:8px;margin:11px 0 4px}output{color:#bfdbfe;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{width:100%;padding:9px;border-radius:7px;background:#111827;color:var(--text);border:1px solid #4b5563}
+.hint{color:var(--muted);font-size:12px;margin-top:5px}.viewer{position:relative;min-height:540px;overflow:hidden}#scene{position:absolute;inset:0}
+.overlay{position:absolute;left:14px;top:12px;padding:8px 10px;border-radius:8px;background:#111827cc;color:#d1d5db;font-size:12px;pointer-events:none}
+.actions{display:flex;gap:8px;margin-top:12px}button{background:#374151;color:var(--text);border:1px solid #4b5563;border-radius:7px;padding:8px 10px;cursor:pointer}button:hover{background:#4b5563}
+.readout{color:var(--muted);font-size:12px;margin-top:10px}
+@media(max-width:780px){main{grid-template-columns:1fr}aside{max-height:none}.viewer{min-height:420px}}
+</style>
+</head>
+<body>
+<header><h1>Rhombische Wendeschneidplatte</h1><p>Winkel und Schneidkantenausführung interaktiv einstellen – 3D-Modell aktualisiert sich automatisch.</p></header>
+<main>
+<aside>
+ <div class="group"><h2>Schneidkeilgeometrie</h2>
+  <label>Keilwinkel β <output id="wedgeVal">86°</output></label>
+  <div class="hint">Wird automatisch berechnet: β = 90° − α − γ</div>
+  <label for="clearance">Freiwinkel α</label>
+  <select id="clearance"><option value="0">0°</option><option value="4" selected>4°</option></select>
+  <label for="rake">Spanwinkel γ</label>
+  <select id="rake"><option value="0" selected>0°</option><option value="5">5°</option></select>
+ </div>
+ <div class="group"><h2>Plattengeometrie</h2>
+  <label for="corner">Eckenwinkel ε</label>
+  <select id="corner"><option value="30">30°</option><option value="45">45°</option><option value="60" selected>60°</option><option value="90">90°</option></select>
+  <label for="cornerRadius">Eckenradius rε</label>
+  <select id="cornerRadius"><option value="0.1">0,1 mm</option><option value="0.8" selected>0,8 mm</option><option value="1.4">1,4 mm</option></select>
+ </div>
+ <div class="group"><h2>Schneidkantenausführung</h2>
+  <label for="edgeType">Ausführung</label>
+  <select id="edgeType"><option value="sharp">Scharf</option><option value="radius">Verrundung</option><option value="chamfer">Fase</option></select>
+  <div class="hint" id="edgeHint">Schneidkantenausführung auswählen.</div>
+ </div>
+ <div class="group"><h2>Modellansicht</h2>
+  <div class="hint">Seitenlänge und Plattendicke sind feste Referenzwerte und keine Eingabeparameter.</div>
+  <div class="actions"><button id="reset">Zurücksetzen</button></div>
+  <div class="readout" id="readout"></div>
+ </div>
+</aside>
+<section class="viewer"><div id="scene"></div><div class="overlay">Linke Maustaste: drehen · Mausrad: zoomen · Rechte Maustaste: verschieben</div></section>
+</main>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+const mount=document.getElementById('scene'),scene=new THREE.Scene();scene.background=new THREE.Color(0x1f2937);
+const camera=new THREE.PerspectiveCamera(38,1,.1,100);camera.position.set(13,11,15);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;mount.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x64748b,2));
+const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(8,12,10);scene.add(key);
+const fill=new THREE.DirectionalLight(0x93c5fd,.8);fill.position.set(-8,4,-6);scene.add(fill);
+const SIDE=10,THICK=3.2;let parts=[];
+function clearModel(){for(const p of parts){scene.remove(p);p.geometry?.dispose();if(Array.isArray(p.material))p.material.forEach(m=>m.dispose());else p.material?.dispose()}parts=[]}
+function add(mesh){parts.push(mesh);scene.add(mesh);return mesh}
+function roundedShape(points,radii){
+ const shape=new THREE.Shape(),n=points.length,items=[];
+ for(let i=0;i<n;i++){
+  const prev=points[(i+n-1)%n],cur=points[i],next=points[(i+1)%n];
+  const u1=new THREE.Vector2(prev.x-cur.x,prev.y-cur.y).normalize(),u2=new THREE.Vector2(next.x-cur.x,next.y-cur.y).normalize();
+  const ang=Math.acos(THREE.MathUtils.clamp(u1.dot(u2),-1,1)),l1=prev.distanceTo(cur),l2=next.distanceTo(cur);
+  const t=Math.min(Math.max(0,radii[i])/Math.tan(ang/2),l1*.44,l2*.44),r=t*Math.tan(ang/2);
+  const s=new THREE.Vector2(cur.x+u1.x*t,cur.y+u1.y*t),e=new THREE.Vector2(cur.x+u2.x*t,cur.y+u2.y*t);
+  const c=new THREE.Vector2(cur.x,cur.y).addScaledVector(u1.clone().add(u2).normalize(),r/Math.sin(ang/2));
+  let a1=Math.atan2(s.y-c.y,s.x-c.x),a2=Math.atan2(e.y-c.y,e.x-c.x),d=a2-a1;
+  while(d>Math.PI)d-=2*Math.PI;while(d< -Math.PI)d+=2*Math.PI;
+  items.push({s,e,c,a1,d,r});
+ }
+ shape.moveTo(items[0].s.x,items[0].s.y);
+ for(let i=0;i<n;i++){const q=items[i];shape.lineTo(q.s.x,q.s.y);
+  if(q.r>.0001){for(let j=1;j<=14;j++){const a=q.a1+q.d*j/14;shape.lineTo(q.c.x+Math.cos(a)*q.r,q.c.y+Math.sin(a)*q.r)}}else shape.lineTo(q.e.x,q.e.y);
+  const nx=items[(i+1)%n];shape.lineTo(nx.s.x,nx.s.y);
+ }shape.closePath();return shape;
+}
+function rebuild(){
+ const alpha=+clearance.value,gamma=+rake.value,beta=90-alpha-gamma,eps=+corner.value,rE=+cornerRadius.value;
+ const edgeTypeEl=document.getElementById('edgeType'),type=edgeTypeEl.value;
+ document.getElementById('wedgeVal').textContent=beta.toFixed(1).replace('.',',')+'°';
+ const edgeHint=document.getElementById('edgeHint');
+ if(type==='sharp') edgeHint.textContent='Scharfe Schneidkante ohne Verrundung oder Fase.';
+ else if(type==='chamfer') edgeHint.textContent='Abgeschrägte Schneidkante (schematische Fase).';
+ else edgeHint.textContent='Gerundete Schneidkante (schematische Verrundung).';
+ clearModel();
+ const ang=THREE.MathUtils.degToRad(eps),h=SIDE*Math.sin(ang),dx=SIDE*Math.cos(ang);
+ const pts=[new THREE.Vector2(-SIDE/2-dx/2,-h/2),new THREE.Vector2(-SIDE/2+dx/2,h/2),new THREE.Vector2(SIDE/2+dx/2,h/2),new THREE.Vector2(SIDE/2-dx/2,-h/2)];
+ const shape=roundedShape(pts,[rE,rE,rE,rE]);
+ const bevel=type==='sharp'?0.015:(type==='chamfer'?0.24:0.20);
+ const geom=new THREE.ExtrudeGeometry(shape,{depth:THICK,bevelEnabled:true,bevelSegments:type==='radius'?5:(type==='chamfer'?1:1),steps:1,bevelSize:bevel,bevelThickness:bevel,curveSegments:16});
+ geom.translate(0,0,-THICK/2);
+ const pos=geom.attributes.position;
+ const taper=Math.tan(THREE.MathUtils.degToRad(alpha));
+ const halfThickness=THICK/2;
+ for(let i=0;i<pos.count;i++){
+   const z=pos.getZ(i);
+   const inward=Math.max(0,halfThickness-z)*taper;
+   const scale=Math.max(.65,1-inward/(SIDE/2));
+   pos.setX(i,pos.getX(i)*scale);
+   pos.setY(i,pos.getY(i)*scale);
+ }
+ pos.needsUpdate=true;
+ geom.computeVertexNormals();
+ add(new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color:0x9ca3af,metalness:.78,roughness:.27}))).castShadow=true;
+ if(gamma>0.001){
+   const topZ=THICK/2+bevel+0.006;
+   const depth=Math.tan(THREE.MathUtils.degToRad(gamma))*SIDE*0.42;
+   let boundary=shape.getPoints(24);
+   if(boundary.length>1 && boundary[0].distanceTo(boundary[boundary.length-1])<1e-5) boundary=boundary.slice(0,-1);
+   const innerScale=0.16,positions=[],indices=[];
+   for(let i=0;i<boundary.length;i++){
+     const j=(i+1)%boundary.length,o0=boundary[i],o1=boundary[j];
+     const i0=o0.clone().multiplyScalar(innerScale),i1=o1.clone().multiplyScalar(innerScale),base=positions.length/3;
+     positions.push(o0.x,o0.y,topZ,o1.x,o1.y,topZ,i1.x,i1.y,topZ-depth,i0.x,i0.y,topZ-depth);
+     indices.push(base,base+1,base+2,base,base+2,base+3);
+   }
+   const rampGeom=new THREE.BufferGeometry();
+   rampGeom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+   rampGeom.setIndex(indices);rampGeom.computeVertexNormals();
+   add(new THREE.Mesh(rampGeom,new THREE.MeshStandardMaterial({color:0x858d98,metalness:.72,roughness:.32,side:THREE.DoubleSide})));
+   const innerShape=new THREE.Shape(),first=boundary[0].clone().multiplyScalar(innerScale);
+   innerShape.moveTo(first.x,first.y);
+   for(let i=1;i<boundary.length;i++){const v=boundary[i].clone().multiplyScalar(innerScale);innerShape.lineTo(v.x,v.y)}
+   innerShape.closePath();
+   const innerGeom=new THREE.ShapeGeometry(innerShape,12);innerGeom.translate(0,0,topZ-depth);
+   add(new THREE.Mesh(innerGeom,new THREE.MeshStandardMaterial({color:0x626c78,metalness:.68,roughness:.38,side:THREE.DoubleSide})));
+ }
+ document.getElementById('readout').textContent=`Winkelsumme: ${beta}° + ${alpha}° + ${gamma}° = ${beta+alpha+gamma}° · Gegenwinkel: ${180-eps}°`;
+}
+document.getElementById('clearance').addEventListener('change',rebuild);
+document.getElementById('rake').addEventListener('change',rebuild);
+['corner','cornerRadius','edgeType'].forEach(id=>document.getElementById(id).addEventListener('change',rebuild));
+document.getElementById('reset').onclick=()=>{Object.entries({clearance:4,rake:0,corner:60,cornerRadius:.8}).forEach(([k,v])=>document.getElementById(k).value=v);edgeType.value='sharp';rebuild()};
+function resize(){const w=mount.clientWidth,h=mount.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}
+new ResizeObserver(resize).observe(mount);resize();rebuild();
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
+</script>
+</body></html>
