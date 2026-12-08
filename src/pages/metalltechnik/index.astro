@@ -1,4 +1,3 @@
-
 ---
 const jahrgaenge = [
   {
@@ -45,6 +44,16 @@ const jahrgaenge = [
           </a>
         ))}
       </div>
+
+      <h2 class="anwendungen-titel">Interaktive Anwendungen</h2>
+      <div class="karten">
+        <a class="karte" href="/anwendungen/wendeschneidplatte.html">
+          <span class="nummer">⚙️</span>
+          <h2>Wendeschneidplatten-Konfigurator</h2>
+          <p>Interaktives 3D-Modell zur Einstellung von Schneidengeometrie, Winkeln und Radien.</p>
+          <span class="link">Anwendung öffnen →</span>
+        </a>
+      </div>
     </main>
   </body>
 </html>
@@ -78,6 +87,11 @@ const jahrgaenge = [
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
     gap: 20px;
     margin-top: 32px;
+  }
+
+  .anwendungen-titel {
+    margin-top: 48px;
+    font-size: 26px;
   }
 
   .karte {
